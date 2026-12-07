@@ -1,0 +1,33 @@
+# Virtual environments and local settings
+.venv/
+venv/
+.env
+.env.local
+
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+# Packaging and coverage
+build/
+dist/
+*.egg-info/
+.coverage
+.coverage.*
+htmlcov/
+
+# Jupyter autosaves
+.ipynb_checkpoints/
+
+# Downloaded data and generated assay tables
+/data/original/
+/data/preprocessed/**/cnv.csv
+/data/preprocessed/**/methyl.csv
+/data/preprocessed/**/mirna.csv
+/data/preprocessed/**/mrna.csv
+/data/preprocessed/**/label.csv
