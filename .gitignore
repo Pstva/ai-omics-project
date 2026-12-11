@@ -31,3 +31,6 @@ htmlcov/
 /data/preprocessed/**/mirna.csv
 /data/preprocessed/**/mrna.csv
 /data/preprocessed/**/label.csv
+/results/**/preprocessing.joblib
+
+*.pt

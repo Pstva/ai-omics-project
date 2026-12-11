@@ -3,7 +3,12 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.impute import SimpleImputer
 from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -88,6 +93,61 @@ def split_and_save(tables, labels, output, seed=0):
     cohorts = pd.concat(assignments, ignore_index=True)
     cohorts.to_csv(output / f"cohort_assignments_seed_{seed}.csv", index=False)
     print(pd.crosstab(cohorts["split"], cohorts["assay"]))
+
+
+def pca_pipeline(n_components, seed):
+    return make_pipeline(
+        SimpleImputer(strategy="median", keep_empty_features=True),
+        StandardScaler(),
+        PCA(n_components=n_components, random_state=seed),
+    )
+
+
+def prepare_encoder_data(folder, seed):
+    """Fit on permitted train cohorts and return PCA inputs, targets and fitted pipelines."""
+    assignments = pd.read_csv(folder / f"cohort_assignments_seed_{seed}.csv")
+    data = {"train": {}, "valid": {}}
+    cnv = {"train": [], "valid": []}
+    pipelines = {}
+
+    for cohort, assay in COHORTS:
+        features = {}
+        for split, split_label in [("train", "train"), ("valid", "validation")]:
+            cohort_dir = folder / split / cohort
+            features[split] = pd.read_csv(cohort_dir / f"{assay}.csv", index_col=0)
+            copy_numbers = pd.read_csv(cohort_dir / "cnv.csv", index_col=0)
+            labels = pd.read_csv(cohort_dir / "label.csv", index_col=0)["Label"]
+
+            # Assay and CNV rows carry patient IDs. Label rows carry the original positions.
+            expected = assignments.loc[
+                (assignments["split"] == split_label) & (assignments["assay"] == cohort),
+                "patient_idx",
+            ]
+            if (not labels.index.equals(pd.Index(expected))
+                    or not features[split].index.equals(copy_numbers.index)
+                    or len(labels) != len(copy_numbers)):
+                raise ValueError(f"Patient order mismatch in {cohort_dir}")
+            cnv[split].append(copy_numbers)
+            data[split][assay] = {"ids": copy_numbers.index, "subtype": labels.to_numpy()}
+
+        n_components = min(50, *features["train"].shape)
+        pipeline = pca_pipeline(n_components, seed)
+        pipeline.fit(features["train"])
+        for split in data:
+            data[split][assay]["features"] = pipeline.transform(features[split]).astype("float32")
+        pipelines[assay] = pipeline
+
+    train_cnv = pd.concat(cnv["train"], verify_integrity=True)
+    cnv_pipeline = pca_pipeline(10, seed)
+    cnv_pipeline.steps.append(("kmeans", KMeans(n_clusters=2, n_init=10, random_state=seed)))
+    cnv_pipeline.fit(train_cnv)
+    pipelines["cnv"] = cnv_pipeline
+    for split in data:
+        matrix = train_cnv if split == "train" else pd.concat(cnv[split], verify_integrity=True)
+        groups = pd.Series(cnv_pipeline.predict(matrix), index=matrix.index)
+        for cohort_data in data[split].values():
+            cohort_data["cnv_group"] = groups.loc[cohort_data["ids"]].to_numpy(dtype="int64")
+    return data, pipelines
 
 
 if __name__ == "__main__":
