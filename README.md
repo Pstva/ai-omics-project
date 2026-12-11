@@ -28,4 +28,13 @@ rm -rf Main_Dataset
 
 the datasets will be downloaded to the [data](data/) folder.
 
+## Data Preprocessing
 
+```bash
+python src/prepare_data.py
+```
+
+The script checks patient order across all four assays, prints missing-value and class counts. 
+It writes the stratified 60/20/20 split to `data/preprocessed/` and records cohort membership in `cohort_assignments_seed_0.csv`. 
+
+For training and validation, use the `Methylation/`, `miRNA/` and `mRNA/` cohort directories. 
