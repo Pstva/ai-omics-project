@@ -66,3 +66,42 @@ All five encoders were trained with seed 0 using Adam (learning rate 0.001), a b
 
 Training artefacts (loss curves) are saved to the folder [results/encoders_b/](results/encoders_b/).
 
+
+## Create synthetic pairs and train fusion classifiers (part c)
+
+```bash
+python src/run_experiments_c.py
+```
+
+For each patient in the methylation cohort, the script samples one miRNA partner and one mRNA partner from different patients in the same split. It first matches by subtype and CNV group. If no partner matches both, it samples a partner with the same subtype. Training and validation pairs are sampled separately.
+
+Methylation variants A, B and C use the same pairs and the same frozen partner encoders. Partners can appear in more than one pair. 
+
+| Split | Partner assay | Pairs | Unique methylation patients | Unique partners | Subtype-only matches |
+|---|---|---:|---:|---:|---:|
+| Train | miRNA | 135 | 135 | 90 | 0 (0%) |
+| Train | mRNA | 135 | 135 | 85 | 1 (0.74%) |
+| Validation | miRNA | 45 | 45 | 28 | 0 (0%) |
+| Validation | mRNA | 45 | 45 | 29 | 1 (2.22%) |
+
+Then the script trains six fusion classifiers.
+
+
+Classifier architecture: `Linear(16, 32) → ReLU → Linear(32, 5)`
++ input: concat(MethylationEncoder(patient_i), SecondEncoder(patient_j)) (16-dim)
++ output: subtype
++ encoders are frozen
+
+Training uses subtype cross-entropy, Adam (learning rate 0.001), a batch size of 32 and up to 200 epochs. Early stopping uses a patience of 20 epochs and retains the checkpoint with the lowest loss on synthetic validation pairs.
+
+| Methylation variant | Partner assay | Training Target | Loss | Best epoch | Epochs run | Best validation loss |
+|---|---|---:|---:|---:|---:|---:|
+| A | miRNA | Subtype | CE(subtype) | 53 | 73 | 0.6969 |
+| A | mRNA | Subtype | CE(subtype) | 91 | 111 | 0.5753 |
+| B | miRNA | Subtype | CE(subtype) | 66 | 86 | 0.6490 |
+| B | mRNA | Subtype | CE(subtype) | 91 | 111 | 0.5231 |
+| C | miRNA | Subtype | CE(subtype) | 56 | 76 | 0.6658 |
+| C | mRNA | Subtype | CE(subtype) | 91 | 111 | 0.4457 |
+
+Training artefacts are saved to the folder [results/encoders_b/](results/fusion_c/).
+The run also saves the [sampled patient pairs](results/fusion_c/seed_0/dim_8/pairs.csv), [matching statistics](results/fusion_c/seed_0/dim_8/pair_stats.csv) and [training summary](results/fusion_c/seed_0/dim_8/summary.csv).

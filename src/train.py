@@ -3,6 +3,7 @@ from math import isfinite
 
 import pandas as pd
 import torch
+from matplotlib.figure import Figure
 from torch.nn.functional import cross_entropy
 from torch.utils.data import DataLoader, TensorDataset
 
@@ -27,35 +28,43 @@ def make_dataset(cohort):
     )
 
 
-def run_epoch(model, loader, optimizer=None):
+def fusion_loss(model, features, subtype):
+    return {"loss": cross_entropy(model(features), subtype)}
+
+
+def run_epoch(model, loader, optimizer=None, loss_fn=compute_loss):
     training = optimizer is not None
     model.train(training)
     totals = {}
     with torch.set_grad_enabled(training):
-        for features, subtype, cnv_group in loader:
-            losses = compute_loss(model, features, subtype, cnv_group)
+        for batch in loader:
+            losses = loss_fn(model, *batch)
             if training:
                 optimizer.zero_grad()
                 losses["loss"].backward()
                 optimizer.step()
             for name, loss in losses.items():
-                totals[name] = totals.get(name, 0.0) + len(features) * loss.item()
+                totals[name] = totals.get(name, 0.0) + len(batch[0]) * loss.item()
     return {name: total / len(loader.dataset) for name, total in totals.items()}
 
 
 def train_model(model, train, valid, seed):
+    return train_datasets(model, make_dataset(train), make_dataset(valid), seed, compute_loss)
+
+
+def train_datasets(model, train, valid, seed, loss_fn):
     generator = torch.Generator().manual_seed(seed)
-    train_loader = DataLoader(make_dataset(train), batch_size=32, shuffle=True, generator=generator)
-    valid_loader = DataLoader(make_dataset(valid), batch_size=32)
+    train_loader = DataLoader(train, batch_size=32, shuffle=True, generator=generator)
+    valid_loader = DataLoader(valid, batch_size=32)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
     best_loss = float("inf")
     history = []
 
     for epoch in range(1, 201):
         row = {"epoch": epoch}
-        for name, value in run_epoch(model, train_loader, optimizer).items():
+        for name, value in run_epoch(model, train_loader, optimizer, loss_fn).items():
             row[f"train_{name}"] = value
-        for name, value in run_epoch(model, valid_loader).items():
+        for name, value in run_epoch(model, valid_loader, loss_fn=loss_fn).items():
             row[f"valid_{name}"] = value
         history.append(row)
 
@@ -71,3 +80,16 @@ def train_model(model, train, valid, seed):
     model.load_state_dict(best_weights)
     model.eval().requires_grad_(False)
     return model, pd.DataFrame(history), best_epoch
+
+
+def save_curve(history, best_epoch, name, path):
+    figure = Figure(figsize=(6, 4), layout="constrained")
+    ax = figure.subplots()
+    ax.plot(history["epoch"], history["train_loss"], label="Train")
+    ax.plot(history["epoch"], history["valid_loss"], label="Validation")
+    ax.axvline(
+        best_epoch, linestyle="--", color="gray", label=f"Best epoch ({best_epoch})"
+    )
+    ax.set(title=name, xlabel="Epoch", ylabel="Total loss")
+    ax.legend()
+    figure.savefig(path, dpi=150)

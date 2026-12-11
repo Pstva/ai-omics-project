@@ -29,3 +29,16 @@ class EncoderClassifier(nn.Module):
         subtype_logits = self.subtype_head(embedding)
         aux_logits = self.aux_head(embedding) if self.aux_head is not None else None
         return subtype_logits, aux_logits
+
+
+class FusionClassifier(nn.Module):
+    def __init__(self, hidden_dim=32, embedding_dim=8):
+        super().__init__()
+        self.layers = nn.Sequential(
+            nn.Linear(2 * embedding_dim, hidden_dim),
+            nn.ReLU(),
+            nn.Linear(hidden_dim, 5),
+        )
+
+    def forward(self, paired_features):
+        return self.layers(paired_features)

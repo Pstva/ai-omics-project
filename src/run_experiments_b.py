@@ -1,12 +1,11 @@
 import joblib
 import pandas as pd
 import torch
-from matplotlib.figure import Figure
 from threadpoolctl import threadpool_limits
 
 from models import EncoderClassifier
 from prepare_data import DATA_DIR, prepare_encoder_data
-from train import train_model
+from train import save_curve, train_model
 
 EXPERIMENTS = [
     ("methyl", "A"),
@@ -15,19 +14,6 @@ EXPERIMENTS = [
     ("mirna", "B"),
     ("mrna", "B"),
 ]
-
-
-def save_curve(history, best_epoch, name, path):
-    figure = Figure(figsize=(6, 4), layout="constrained")
-    ax = figure.subplots()
-    ax.plot(history["epoch"], history["train_loss"], label="Train")
-    ax.plot(history["epoch"], history["valid_loss"], label="Validation")
-    ax.axvline(
-        best_epoch, linestyle="--", color="gray", label=f"Best epoch ({best_epoch})"
-    )
-    ax.set(title=name, xlabel="Epoch", ylabel="Total loss")
-    ax.legend()
-    figure.savefig(path, dpi=150)
 
 
 def main():

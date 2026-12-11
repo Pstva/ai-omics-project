@@ -103,12 +103,14 @@ def pca_pipeline(n_components, seed):
     )
 
 
-def prepare_encoder_data(folder, seed):
-    """Fit on permitted train cohorts and return PCA inputs, targets and fitted pipelines."""
+def prepare_encoder_data(folder, seed, pipelines=None):
+    """Prepare train/valid cohorts. Supply fitted pipelines to reuse part b's transforms."""
     assignments = pd.read_csv(folder / f"cohort_assignments_seed_{seed}.csv")
     data = {"train": {}, "valid": {}}
     cnv = {"train": [], "valid": []}
-    pipelines = {}
+    fit_pipelines = pipelines is None
+    if fit_pipelines:
+        pipelines = {}
 
     for cohort, assay in COHORTS:
         features = {}
@@ -128,23 +130,26 @@ def prepare_encoder_data(folder, seed):
                     or len(labels) != len(copy_numbers)):
                 raise ValueError(f"Patient order mismatch in {cohort_dir}")
             cnv[split].append(copy_numbers)
-            data[split][assay] = {"ids": copy_numbers.index, "subtype": labels.to_numpy()}
+            data[split][assay] = {
+                "ids": copy_numbers.index,
+                "patient_idx": labels.index.to_numpy(),
+                "subtype": labels.to_numpy(),
+            }
 
-        n_components = min(50, *features["train"].shape)
-        pipeline = pca_pipeline(n_components, seed)
-        pipeline.fit(features["train"])
+        if fit_pipelines:
+            n_components = min(50, *features["train"].shape)
+            pipelines[assay] = pca_pipeline(n_components, seed).fit(features["train"])
         for split in data:
-            data[split][assay]["features"] = pipeline.transform(features[split]).astype("float32")
-        pipelines[assay] = pipeline
+            data[split][assay]["features"] = pipelines[assay].transform(features[split]).astype("float32")
 
     train_cnv = pd.concat(cnv["train"], verify_integrity=True)
-    cnv_pipeline = pca_pipeline(10, seed)
-    cnv_pipeline.steps.append(("kmeans", KMeans(n_clusters=2, n_init=10, random_state=seed)))
-    cnv_pipeline.fit(train_cnv)
-    pipelines["cnv"] = cnv_pipeline
+    if fit_pipelines:
+        cnv_pipeline = pca_pipeline(10, seed)
+        cnv_pipeline.steps.append(("kmeans", KMeans(n_clusters=2, n_init=10, random_state=seed)))
+        pipelines["cnv"] = cnv_pipeline.fit(train_cnv)
     for split in data:
         matrix = train_cnv if split == "train" else pd.concat(cnv[split], verify_integrity=True)
-        groups = pd.Series(cnv_pipeline.predict(matrix), index=matrix.index)
+        groups = pd.Series(pipelines["cnv"].predict(matrix), index=matrix.index)
         for cohort_data in data[split].values():
             cohort_data["cnv_group"] = groups.loc[cohort_data["ids"]].to_numpy(dtype="int64")
     return data, pipelines
