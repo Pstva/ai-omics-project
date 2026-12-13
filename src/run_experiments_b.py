@@ -4,7 +4,14 @@ import torch
 from threadpoolctl import threadpool_limits
 
 from models import EncoderClassifier
-from prepare_data import DATA_DIR, prepare_encoder_data
+from prepare_data import (
+    DATA_SEED,
+    PREPROCESSING_PATH,
+    RESULTS_DIR,
+    parse_seed,
+    prepare_encoder_data,
+    SPLIT_DIR,
+)
 from train import save_curve, train_model
 
 EXPERIMENTS = [
@@ -16,23 +23,21 @@ EXPERIMENTS = [
 ]
 
 
-def main():
-    seed = 0
+def main(seed=0):
     embedding_dim = 8
     hidden_dim = 64
-    output = (
-        DATA_DIR.parent
-        / "results"
-        / "encoders_b"
-        / f"seed_{seed}"
-        / f"dim_{embedding_dim}"
-    )
+    output = RESULTS_DIR / "encoders_b" / f"seed_{seed}" / f"dim_{embedding_dim}"
     output.mkdir(parents=True, exist_ok=True)
 
     torch.set_num_threads(1)
     with threadpool_limits(limits=1):
-        data, pipelines = prepare_encoder_data(DATA_DIR / "preprocessed", seed)
-    joblib.dump(pipelines, output / "preprocessing.joblib")
+        # Seed 0 fits the shared data transforms before the training-seed repeats.
+        if seed == DATA_SEED:
+            data, pipelines = prepare_encoder_data(SPLIT_DIR, DATA_SEED)
+            joblib.dump(pipelines, PREPROCESSING_PATH)
+        else:
+            pipelines = joblib.load(PREPROCESSING_PATH)
+            data, _ = prepare_encoder_data(SPLIT_DIR, DATA_SEED, pipelines)
 
     summary = []
     for assay, variant in EXPERIMENTS:
@@ -73,4 +78,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(parse_seed())

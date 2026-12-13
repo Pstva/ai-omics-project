@@ -1,0 +1,5 @@
+split,partner,pairs,unique_methyl,unique_partners,subtype_only_count,subtype_only_fraction
+train,mirna,135,135,90,0,0.0
+train,mrna,135,135,85,1,0.007407407407407408
+valid,mirna,45,45,28,0,0.0
+valid,mrna,45,45,29,1,0.022222222222222223

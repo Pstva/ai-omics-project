@@ -17,7 +17,7 @@ python -m ipykernel install --sys-prefix --name ai_omics_fp --display-name "Pyth
 ## Download the Data
 
 ```sh
-git clone https://huggingface.co/datasets/AIBIC/MLOmics
+GIT_LFS_SKIP_SMUDGE=1 git clone https://huggingface.co/datasets/AIBIC/MLOmics
 mv MLOmics/Main_Dataset .
 bash download_data.sh
 
@@ -48,7 +48,7 @@ It applies the fitted pipelines to validation.
 
 To define CNV groups, the script pools CNV measurements from all 403 training patients across the three cohorts. It applies median imputation, standardisation and PCA (10 components), then fits K-means with two clusters. The fitted pipeline assigns each validation patient to a CNV group.
 
-The script thenn trains 5 encoders:
+The script then trains 5 encoders:
 
 | Encoder | Training targets | Loss | Best epoch | Epochs run | Best validation loss |
 |---|---|---|---:|---:|---:|
@@ -57,6 +57,8 @@ The script thenn trains 5 encoders:
 | Methylation C | Subtype and joint subtype–CNV class | CE(subtype) + 0.5 × CE(joint) | 165 | 185 | 1.2427 |
 | miRNA B | Subtype and CNV group | CE(subtype) + 0.5 × CE(CNV) | 112 | 132 | 0.7329 |
 | mRNA B | Subtype and CNV group | CE(subtype) + 0.5 × CE(CNV) | 181 | 200 | 0.7182 |
+
+[results/encoders_b/seed_0/dim_8/summary.csv](results/encoders_b/seed_0/dim_8/summary.csv)
 
 (CE denotes cross-entropy loss.)
 
@@ -84,8 +86,9 @@ Methylation variants A, B and C use the same pairs and the same frozen partner e
 | Validation | miRNA | 45 | 45 | 28 | 0 (0%) |
 | Validation | mRNA | 45 | 45 | 29 | 1 (2.22%) |
 
-Then the script trains six fusion classifiers.
+[results/fusion_c/seed_0/dim_8/pair_stats.csv](results/fusion_c/seed_0/dim_8/pair_stats.csv)
 
+Then the script trains six fusion classifiers.
 
 Classifier architecture: `Linear(16, 32) → ReLU → Linear(32, 5)`
 + input: concat(MethylationEncoder(patient_i), SecondEncoder(patient_j)) (16-dim)
@@ -103,5 +106,140 @@ Training uses subtype cross-entropy, Adam (learning rate 0.001), a batch size of
 | C | miRNA | Subtype | CE(subtype) | 56 | 76 | 0.6658 |
 | C | mRNA | Subtype | CE(subtype) | 91 | 111 | 0.4457 |
 
-Training artefacts are saved to the folder [results/encoders_b/](results/fusion_c/).
+[results/fusion_c/seed_0/dim_8/summary.csv](results/fusion_c/seed_0/dim_8/summary.csv)
+
+Training artefacts are saved to the folder [results/fusion_c/](results/fusion_c/).
 The run also saves the [sampled patient pairs](results/fusion_c/seed_0/dim_8/pairs.csv), [matching statistics](results/fusion_c/seed_0/dim_8/pair_stats.csv) and [training summary](results/fusion_c/seed_0/dim_8/summary.csv).
+
+## Select and evaluate methylation representations (part d)
+
+Now, we have 3 different encoders for Methylation, 2 partner encoders - miRNA and mRNA encoders.
+And we have 6 classifiers trained on synthetic pairs.
+
+Our goal is to choose the methylation encoder for using in classifications on the validation set. And then to validate our choice on the test set.
+
+Our main metric is Brier score, also we use F1-score.
+We select a methylation encoder for each scenario using validation scores, then evaluate the selected encoder on held-out test patients.
+
+
+```bash
+(
+    set -e
+    for seed in 1 2; do
+        python src/run_experiments_b.py --seed "$seed"
+        python src/run_experiments_c.py --seed "$seed"
+    done
+)
+
+python src/run_experiments_d.py --phase select
+python src/run_experiments_d.py --phase test
+```
+
+
+### Methylation encoder selection on validation (seed=0)
+
+For each methylation encoder, we measured the Brier score on synthetic validation pairs with each partner.
+We then combined the two partner scores using the scenario weights. 
+The lowest weighted Brier score in each scenario column determines which encoder is selected.
+
+| Methylation encoder | Brier with miRNA | Brier with mRNA | 80% miRNA + 20% mRNA | 20% miRNA + 80% mRNA | Methylation-only Brier (control) |
+|---|---:|---:|---:|---:|---:|
+| A | **0.3153** | 0.2717 | 0.3066 | 0.2804 | 0.4182 |
+| B | 0.3213 | 0.2582 | 0.3087 | 0.2708 | **0.3981** |
+| C | 0.3254 | **0.2237** | **0.3051** | **0.2441** | 0.4035 |
+
+[results/selection_d/validation_brier.csv](results/selection_d/validation_brier.csv)
+
+Both scenarios selected C. The methylation-only control used each encoder’s own subtype prediction head and selected B.
+
+### Classifier performance on the test set (training seed 0)
+
+Now we will look at the performance of all encoders and classifiers on the test set with real patient pairs.
+We selected Methylation encoder C on validation set.
+The same encoder shows the best classification results with both partner encoders.
+
+| Methylation encoder | Partner encoder | Brier ↓ | Macro-F1 ↑ |
+|---|---|---:|---:|
+| A | miRNA | 0.3722 | 0.5571 |
+| A | mRNA | 0.2934 | 0.7124 |
+| B | miRNA | 0.3763 | 0.5263 |
+| B | mRNA | 0.2761 | 0.7178 |
+| C | miRNA | **0.3471** | **0.6103** |
+| C | mRNA | **0.2690** | **0.7521** |
+
+[results/selection_d/test_by_partner.csv](results/selection_d/test_by_partner.csv)
+
+
+### Weighted test Brier score for each methylation encoder (training seed 0)
+
+| Methylation Encoder | 80% miRNA + 20% mRNA | 20% miRNA + 80% mRNA |
+|---|---:|---:|
+| A | 0.3565 | 0.3092 |
+| B | 0.3563 | 0.2961 |
+| C | 0.3315 | 0.2846 |
+
+[results/selection_d/test_weighted_brier.csv](results/selection_d/test_weighted_brier.csv)
+
+
+### Scenario matrix on the test set (training seed 0)
+
+| Encoder selected on validation | Test: 80% miRNA + 20% mRNA | Test: 20% miRNA + 80% mRNA |
+|---|---:|---:|
+| 80% miRNA + 20% mRNA → C | 0.3315 | 0.2846 |
+| 20% miRNA + 80% mRNA → C | 0.3315 | 0.2846 |
+
+[results/selection_d/scenario_matrix.csv](results/selection_d/scenario_matrix.csv)
+
+
+As Both scenarios selected C, the rows values are identical.
+
+
+### Paired differences across seeds 0, 1 and 2
+
+Now we will look at how random seed can influence our choice.
+We use the same data split for each run (cohort assignments, fitted preprocessing, CNV groups and sampled synthetic pairs were fixed).
+
+So, we only vary seeds for model initialisation and training batch order in parts b and c.
+
+| Training seed | 80% miRNA + 20% mRNA | 20% miRNA + 80% mRNA | Methylation-only control |
+|---:|:---:|:---:|:---:|
+| 0 | C | C | B |
+| 1 | A | A | B |
+| 2 | C | C | C |
+
+[results/selection_d/selections.csv](results/selection_d/selections.csv)
+
+
+Results appear to be quite sensitive to the training seed. Each seed shows its own combination of the selected encoder for our miRNA-mRNA scenarios and Methylation-only control.
+
+Within each seed, we **compared the scenario-selected encoder with the methylation-only selection** on the same patients on the test set.
+
+Paired difference = Brier(methylation-only selection) − Brier(the scenario selection).
+
+| Training seed | Scenario-selected encoder | Methylation-only choice | Paired difference for miRNA | Paired difference for mRNA |
+| ---: | :---: | :---: | ---: | ---: |
+| 0 | C | B | +0.0292 | +0.0070 |
+| 1 | A | B | +0.0127 | +0.0182 |
+| 2 | C | C | 0.0000 | 0.0000 |
+| **Mean ± SD** |  |  | +0.0140 ± 0.0147 | +0.0084 ± 0.0092 |
+
+[results/selection_d/selections.csv](results/selection_d/selections.csv) · [results/selection_d/test_by_partner.csv](results/selection_d/test_by_partner.csv)
+
+So, scenario-selected encoders show the lowest Brier score on test set if compared to methylation-only choice for seeds 0 and 1. Both methods selected C for seed 2. However, the results vary a lot between seeds.
+
+And the last question in this part - what Brier gain did we expect from selecting encoder by scenario and what did we observe on test set?
+
+![Predicted and observed weighted Brier gains by scenario across training seeds](results/selection_d/fixed_split_brier_gain.png)
+
+[results/selection_d/paired_differences.csv](results/selection_d/paired_differences.csv)
+
+For `80% miRNA + 20% mRNA scenario`, the predicted gain on validation was much smaller than observed (for seeds 0 and 1). But for the `20% miRNA + 80% mRNA scenario`, we see the opposite results - predicted gain is bigger, than observed. Nevertheless, all predicted and observed gains have the same signs. No gain is predicted or observed in seed 2, as the same encoder was selected by scenario and by methylation only.
+
+### Conclusion
+
+In every run, both scenarios chose the same encoder - C, A and C for seeds 0, 1 and 2, respectively. Changing the scenario weights from 80% miRNA to 80% mRNA had no effect on encoder selection in these runs.
+
+Main variablility in the results came from the changing training seed. We have observed changes in the encoder selection both in the methylation-only and scenario-based settings. The methylation-only control selected B, B, and C for seeds 0, 1, and 2, respectively. It therefore agreed with scenario-based selection only for seed 2.
+
+
+

@@ -7,7 +7,14 @@ from torch.utils.data import TensorDataset
 
 from models import EncoderClassifier, FusionClassifier
 from pairs import make_pairs, pair_stats, patient_table
-from prepare_data import DATA_DIR, prepare_encoder_data
+from prepare_data import (
+    DATA_SEED,
+    PREPROCESSING_PATH,
+    RESULTS_DIR,
+    parse_seed,
+    prepare_encoder_data,
+    SPLIT_DIR,
+)
 from train import fusion_loss, save_curve, train_datasets
 
 
@@ -33,22 +40,20 @@ def paired_dataset(pairs, methyl_vectors, partner_vectors):
     return TensorDataset(torch.from_numpy(features), labels)
 
 
-def main():
-    seed = 0
+def main(seed=0):
     embedding_dim = 8
-    results = DATA_DIR.parent / "results"
     run = f"seed_{seed}/dim_{embedding_dim}"
-    encoders = results / "encoders_b" / run
-    output = results / "fusion_c" / run
+    encoders = RESULTS_DIR / "encoders_b" / run
+    output = RESULTS_DIR / "fusion_c" / run
     output.mkdir(parents=True, exist_ok=True)
 
     torch.set_num_threads(1)
-    pipelines = joblib.load(encoders / "preprocessing.joblib")
+    pipelines = joblib.load(PREPROCESSING_PATH)
     with threadpool_limits(limits=1):
-        data, _ = prepare_encoder_data(DATA_DIR / "preprocessed", seed, pipelines)
+        data, _ = prepare_encoder_data(SPLIT_DIR, DATA_SEED, pipelines)
 
-    # Sample once, before comparing the three methylation encoders.
-    rng = np.random.default_rng(seed)
+    # Hold pair sampling fixed across all model training seeds and variants.
+    rng = np.random.default_rng(DATA_SEED)
     partners = ("mirna", "mrna")
     pairs = {}
     for split, cohorts in data.items():
@@ -111,4 +116,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(parse_seed())

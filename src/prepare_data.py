@@ -1,3 +1,4 @@
+import argparse
 import csv
 from pathlib import Path
 
@@ -12,6 +13,10 @@ from sklearn.preprocessing import StandardScaler
 
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_SEED = 0
+SPLIT_DIR = DATA_DIR / "preprocessed"
+RESULTS_DIR = DATA_DIR.parent / "results"
+PREPROCESSING_PATH = RESULTS_DIR / "encoders_b" / f"seed_{DATA_SEED}" / "dim_8" / "preprocessing.joblib"
 ASSAYS = {
     "cnv": "BRCA_CNV.csv",
     "methyl": "BRCA_Methy.csv",
@@ -57,7 +62,7 @@ def save_tables(folder, tables, indices):
         table.iloc[indices].to_csv(folder / f"{name}.csv")
 
 
-def split_and_save(tables, labels, output, seed=0):
+def split_and_save(tables, labels, output, seed=DATA_SEED):
     indices = np.arange(len(labels))
     n_eval = round(0.2 * len(indices))
     train, remaining = train_test_split(
@@ -79,7 +84,6 @@ def split_and_save(tables, labels, output, seed=0):
     splitter = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
     assignments = []
     for split, folder, idx in [("train", "train", train), ("validation", "valid", valid)]:
-        save_tables(output / folder / "full", all_tables, idx)
         folds = splitter.split(idx, labels.iloc[idx])
         for cohort, (_, positions) in enumerate(folds, start=1):
             name, assay = COHORTS[cohort - 1]
@@ -155,6 +159,13 @@ def prepare_encoder_data(folder, seed, pipelines=None):
     return data, pipelines
 
 
+def parse_seed(help_text="Training seed for network initialisation and batch order"):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=0, help=help_text)
+    return parser.parse_args().seed
+
+
 if __name__ == "__main__":
+    argparse.ArgumentParser(description="Prepare the fixed patient split (seed 0)").parse_args()
     tables, labels = load_data(DATA_DIR / "original")
-    split_and_save(tables, labels, DATA_DIR / "preprocessed")
+    split_and_save(tables, labels, SPLIT_DIR)

@@ -1,0 +1,4 @@
+seed,miRNA80,mRNA80,methyl_only,miRNA80_vs_other_scenario,miRNA80_vs_methyl_only,mRNA80_vs_other_scenario,mRNA80_vs_methyl_only
+0,C,C,B,0.0,0.003581944794454006,0.0,0.02672411481856657
+1,A,A,B,0.0,0.0007947691441843596,0.0,0.022073469302197557
+2,C,C,C,0.0,0.0,0.0,0.0
