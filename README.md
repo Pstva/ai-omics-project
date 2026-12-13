@@ -1,6 +1,8 @@
 # Learning Compact Omics Representations for Unseen Assay Combinations
 
-Final project for the course "AI in Omics" (Skoltech, 2026)
+Final project for the course "AI in Omics" (Skoltech, 2026).
+
+The goal of the project: Using the GS-BRCA dataset, we tested whether the best training objective for a DNA methylation encoder depends on whether it is paired with miRNA or mRNA for breast cancer subtype prediction.
 
 ## Environment setup
 
@@ -256,7 +258,7 @@ Now we want to check whether the CNV data actually add information beyond subtyp
 For checking it, we add shuffled controls. 
 
 So, we shuffled the CNV-group labels once within each subtype and cohort, separately in train and validation. 
-Then we rerun the pipeline with different seeds, resusing this permutation on all seeds.
+Then we rerun the pipeline with different seeds, reusing this permutation on all seeds.
 
 
 ### Test Brier score with true and shuffled CNV groups
@@ -278,3 +280,54 @@ Each row compares the encoders selected on validation for the same scenario.
 ### Conclusion
 
 The original CNV groups gave a lower weighted test Brier score in one of three runs under the 80% miRNA scenario and in two of three runs under the 80% mRNA scenario. The direction of the difference changed across training seeds in both scenarios. These results provide limited evidence that preserving patient-specific CNV groups improves classification beyond subtype matching. Subtype matching may explain part of the observed performance, although we tested only one shuffle.
+
+## Does representation size change the conclusions? (part f)
+
+```bash
+python src/run_experiments_f.py
+```
+
+Previously, we trained encoders with output dimensionality 8, now we will use other variants.
+
+We try 4 and 16 features per assay. The fusion classifiers takes 2 encoders' outputs concatenated as input, so the classifier architecture also will change:
+from `Linear(16, 32) → ReLU → Linear(32, 5)` to `Linear(8, 32) → ReLU → Linear(32, 5)` and `Linear(32, 32) → ReLU → Linear(32, 5)`.
+
+All other settings are fixed.
+
+### How did the training objectives compare?
+
+![Mean test Brier across training seeds for objectives A, B and C at sizes 4, 8 and 16, shown separately for miRNA and mRNA](results/size_f/performance_by_size.png)
+
+Each point is the mean test Brier across training seeds 0, 1 and 2 on the same test patients. For both partners, B had the lowest mean at sizes 4 and 16, and C had the lowest mean at size 8.
+
+[Partner scores for size 4](results/size_f/dim_4/test_by_partner.csv) · [Size 8](results/selection_d/test_by_partner.csv) · [Size 16](results/size_f/dim_16/test_by_partner.csv)
+
+### Did the partner affect encoder selection?
+
+Previously, for representation size 8, we concluded that both scenarios choose the same encoder and changing the scenario weights from 80% miRNA to 80% mRNA had no effect on encoder selection. 
+
+Scenario-based selected encoders showed lower or equal test Brier score if compare to Methylation-only selection.
+
+We also noted that changing training seed gave most variabilility and influences the encoder selection both in the methylation-only and scenario-based settings.
+
+Now we will look at whether these conclusions remain for other representation sizes.
+
+| Size per assay | Scenario | Scenario-based Validation choices (seeds 0, 1, 2) | Methylation-only choices (seeds 0, 1, 2) | Test Brier gain (seed 0) | Test Brier gain (seed 1) | Test Brier gain (seed 2) |
+|---:|---|:---:|:---:|---:|---:|---:|
+| 4 | 80% miRNA + 20% mRNA | A, A, B | A, A, C | 0.0000 | 0.0000 | +0.0002 |
+| 4 | 20% miRNA + 80% mRNA | A, A, B | A, A, C | 0.0000 | 0.0000 | +0.0032 |
+| 8 | 80% miRNA + 20% mRNA | C, A, C | B, B, C | +0.0248 | +0.0138 | 0.0000 |
+| 8 | 20% miRNA + 80% mRNA | C, A, C | B, B, C | +0.0115 | +0.0171 | 0.0000 |
+| 16 | 80% miRNA + 20% mRNA | C, A, A | C, B, C | 0.0000 | +0.0131 | −0.0110 |
+| 16 | 20% miRNA + 80% mRNA | C, A, C | C, B, C | 0.0000 | +0.0158 | 0.0000 |
+
+[results/size_f/comparison.csv](results/size_f/comparison.csv)
+
+(Gain is the weighted test Brier of the methylation-only choice minus that of the scenario choice. )
+
+**Conclusions**:
+
+1. With true CNV groups, changing the scenario weights changed the selected encoder in only one of nine size–seed combinations. At size 16 and seed 2, the miRNA-heavy scenario selected A and the mRNA-heavy scenario selected C. In all other settings, changing the scenario did not change the choice of the encoder.
+2. Compared with methylation-only selection, scenario-based selection gave a lower weighted test Brier in 8 of the 18 size–scenario–seed combinations, the same score in 9, and a higher score in 1. 
+3. Again, we see that validation choices differ between seeds both for scenario-based and methylation-only selection.
+There is no setting, where one choice were made in all 3 seeds.

@@ -52,9 +52,9 @@ def validation_partners(pairs, partner, methyl_labels, partner_labels):
 
 
 @torch.no_grad()
-def score_classifiers(seed, split, results_dir=RESULTS_DIR):
+def score_classifiers(seed, split, results_dir=RESULTS_DIR, embedding_dim=8):
     """Return six fusion scores and, on validation, three methylation-only Brier scores."""
-    run = f"seed_{seed}/dim_8"
+    run = f"seed_{seed}/dim_{embedding_dim}"
     encoders = results_dir / "encoders_b" / run
     fusion = results_dir / "fusion_c" / run
     pipelines = joblib.load(PREPROCESSING_PATH)

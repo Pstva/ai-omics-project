@@ -15,10 +15,10 @@ OUTPUT = RESULTS_DIR / "selection_d"
 SEEDS = (0, 1, 2)
 
 
-def select(output, results_dir=RESULTS_DIR):
+def select(output, results_dir=RESULTS_DIR, embedding_dim=8):
     validation, selections = [], []
     for seed in SEEDS:
-        by_partner, methyl_only = score_classifiers(seed, "valid", results_dir)
+        by_partner, methyl_only = score_classifiers(seed, "valid", results_dir, embedding_dim)
         brier = weighted_scores(by_partner)
         selected = {**brier.idxmin().to_dict(), "methyl_only": methyl_only.idxmin()}
 
