@@ -52,11 +52,11 @@ def validation_partners(pairs, partner, methyl_labels, partner_labels):
 
 
 @torch.no_grad()
-def score_classifiers(seed, split):
+def score_classifiers(seed, split, results_dir=RESULTS_DIR):
     """Return six fusion scores and, on validation, three methylation-only Brier scores."""
     run = f"seed_{seed}/dim_8"
-    encoders = RESULTS_DIR / "encoders_b" / run
-    fusion = RESULTS_DIR / "fusion_c" / run
+    encoders = results_dir / "encoders_b" / run
+    fusion = results_dir / "fusion_c" / run
     pipelines = joblib.load(PREPROCESSING_PATH)
     folder = SPLIT_DIR / split
     with (DATA_DIR / "original/BRCA_miRNA.csv").open(newline="") as file:

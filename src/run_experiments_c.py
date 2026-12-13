@@ -52,6 +52,10 @@ def main(seed=0):
     with threadpool_limits(limits=1):
         data, _ = prepare_encoder_data(SPLIT_DIR, DATA_SEED, pipelines)
 
+    train_fusion(data, seed, encoders, output)
+
+
+def train_fusion(data, seed, encoders, output, save_curves=True):
     # Hold pair sampling fixed across all model training seeds and variants.
     rng = np.random.default_rng(DATA_SEED)
     partners = ("mirna", "mrna")
@@ -86,7 +90,7 @@ def main(seed=0):
                 for split in data
             }
             torch.manual_seed(seed)
-            config = {"embedding_dim": embedding_dim, "hidden_dim": 32}
+            config = {"embedding_dim": methyl_vectors["train"].shape[1], "hidden_dim": 32}
             model = FusionClassifier(**config)
             model, history, best_epoch = train_datasets(
                 model, datasets["train"], datasets["valid"], seed, fusion_loss
@@ -98,7 +102,8 @@ def main(seed=0):
             torch.save(
                 {"config": config, "state_dict": model.state_dict()}, folder / "best.pt"
             )
-            save_curve(history, best_epoch, name, folder / "loss.png")
+            if save_curves:
+                save_curve(history, best_epoch, name, folder / "loss.png")
             best_loss = history["valid_loss"].min()
             summary.append(
                 {

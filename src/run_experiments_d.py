@@ -15,10 +15,10 @@ OUTPUT = RESULTS_DIR / "selection_d"
 SEEDS = (0, 1, 2)
 
 
-def select(output):
+def select(output, results_dir=RESULTS_DIR):
     validation, selections = [], []
     for seed in SEEDS:
-        by_partner, methyl_only = score_classifiers(seed, "valid")
+        by_partner, methyl_only = score_classifiers(seed, "valid", results_dir)
         brier = weighted_scores(by_partner)
         selected = {**brier.idxmin().to_dict(), "methyl_only": methyl_only.idxmin()}
 
@@ -35,12 +35,12 @@ def select(output):
     pd.DataFrame(selections).to_csv(output / "selections.csv", index=False)
 
 
-def test(output):
+def test(output, results_dir=RESULTS_DIR):
     selections = pd.read_csv(output / "selections.csv").set_index("seed")
     partner_scores, weighted, matrix, differences = [], [], [], []
     for seed in SEEDS:
         selected = selections.loc[seed]
-        by_partner, _ = score_classifiers(seed, "test")
+        by_partner, _ = score_classifiers(seed, "test", results_dir)
         brier = weighted_scores(by_partner)
         partner_scores.append(by_partner.assign(seed=seed))
         weighted.append(brier.reset_index().assign(seed=seed))

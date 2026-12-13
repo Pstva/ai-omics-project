@@ -25,7 +25,6 @@ EXPERIMENTS = [
 
 def main(seed=0):
     embedding_dim = 8
-    hidden_dim = 64
     output = RESULTS_DIR / "encoders_b" / f"seed_{seed}" / f"dim_{embedding_dim}"
     output.mkdir(parents=True, exist_ok=True)
 
@@ -39,8 +38,12 @@ def main(seed=0):
             pipelines = joblib.load(PREPROCESSING_PATH)
             data, _ = prepare_encoder_data(SPLIT_DIR, DATA_SEED, pipelines)
 
+    train_encoders(data, seed, output, embedding_dim=embedding_dim)
+
+
+def train_encoders(data, seed, output, experiments=EXPERIMENTS, save_curves=True, embedding_dim=8):
     summary = []
-    for assay, variant in EXPERIMENTS:
+    for assay, variant in experiments:
         name = f"{assay}_{variant}"
         folder = output / name
         folder.mkdir(exist_ok=True)
@@ -49,7 +52,7 @@ def main(seed=0):
         config = dict(
             input_dim=train["features"].shape[1],
             variant=variant,
-            hidden_dim=hidden_dim,
+            hidden_dim=64,
             embedding_dim=embedding_dim,
         )
         torch.manual_seed(seed)
@@ -59,8 +62,8 @@ def main(seed=0):
         torch.save(
             {"config": config, "state_dict": model.state_dict()}, folder / "best.pt"
         )
-        # history.to_csv(folder / "history.csv", index=False)
-        save_curve(history, best_epoch, name, folder / "loss.png")
+        if save_curves:
+            save_curve(history, best_epoch, name, folder / "loss.png")
         best_loss = history["valid_loss"].min()
         summary.append(
             {

@@ -241,5 +241,40 @@ In every run, both scenarios chose the same encoder - C, A and C for seeds 0, 1 
 
 Main variablility in the results came from the changing training seed. We have observed changes in the encoder selection both in the methylation-only and scenario-based settings. The methylation-only control selected B, B, and C for seeds 0, 1, and 2, respectively. It therefore agreed with scenario-based selection only for seed 2.
 
+## Does CNV add information beyond subtype? (part e)
 
 
+```bash
+python src/run_experiments_e.py
+```
+
+In our previous experiments, CNV data was used as a "bridge" between patient cohorts.
+We cannot use this data in test set, as our test classifiers only use methylation and miRNA/mRNA measurements.
+But all our "train patients" have CNV measurements. However, we did not use the CNV measurements directly, but used only the groups labels obtained after clustering CNV dataset. We clustered the CNV measurements and used the resulting group labels as auxiliary targets for encoders B and C and to match synthetic pairs in training and validation. 
+
+Now we want to check whether the CNV data actually add information beyond subtypes.
+For checking it, we add shuffled controls. 
+
+So, we shuffled the CNV-group labels once within each subtype and cohort, separately in train and validation. 
+Then we rerun the pipeline with different seeds, resusing this permutation on all seeds.
+
+
+### Test Brier score with true and shuffled CNV groups
+
+Each row compares the encoders selected on validation for the same scenario.
+
+| Scenario | Training seed | True CNV encoder | True CNV weighted Brier | Shuffled CNV encoder | Shuffled CNV weighted Brier | Shuffled − true |
+|---|---:|:---:|---:|:---:|---:|---:|
+| 80% miRNA + 20% mRNA | 0 | C | 0.3315 | A | 0.3559 | +0.0245 |
+| 80% miRNA + 20% mRNA | 1 | A | 0.3287 | C | 0.3249 | −0.0038 |
+| 80% miRNA + 20% mRNA | 2 | C | 0.3497 | C | 0.3430 | −0.0067 |
+| 20% miRNA + 80% mRNA | 0 | C | 0.2846 | B | 0.3053 | +0.0207 |
+| 20% miRNA + 80% mRNA | 1 | A | 0.3006 | A | 0.3208 | +0.0202 |
+| 20% miRNA + 80% mRNA | 2 | C | 0.3385 | C | 0.3356 | −0.0029 |
+
+[results/cnv_e/comparison.csv](results/cnv_e/comparison.csv)
+
+
+### Conclusion
+
+The original CNV groups gave a lower weighted test Brier score in one of three runs under the 80% miRNA scenario and in two of three runs under the 80% mRNA scenario. The direction of the difference changed across training seeds in both scenarios. These results provide limited evidence that preserving patient-specific CNV groups improves classification beyond subtype matching. Subtype matching may explain part of the observed performance, although we tested only one shuffle.
